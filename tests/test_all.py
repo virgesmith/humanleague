@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from humanleague.humanleague_ext import _unittest as hl_unittest  # ty:ignore[unresolved-import]
+from humanleague.humanleague_ext import _unittest as hl_unittest  # ty:ignore[import-not-found]
 
 import humanleague as hl
 

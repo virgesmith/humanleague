@@ -1,6 +1,6 @@
 [project]
 name = "humanleague"
-version = "2.4.5"
+version = "2.5.0"
 authors = [
   { name="Andrew Smith", email="andrew@friarswood.net" },
 ]
@@ -19,6 +19,11 @@ dependencies = [
     "numpy>=2.4.5",
     "pandas>=3.0.3",
 ]
+
+[project.urls]
+Repository = "https://github.com/virgesmith/humanleague"
+Issues = "https://github.com/virgesmith/humanleague/issues"
+"Release Notes" = "https://github.com/virgesmith/humanleague/releases"
 
 [build-system]
 requires = ["scikit-build-core >=1.1", "nanobind >=3.1"]

@@ -22,6 +22,62 @@ Entry template:
 
 ---
 
+## 2026-12-27 — Run the pre-commit hooks with the tools in the venv
+
+**Why** — The hooks pinned their own versions of uv, `ruff` and `ty`, separately from
+`uv.lock`. A commit could be checked by different versions from CI and the local quality
+gates, and the pins had to be updated by hand.
+
+**What** — `.pre-commit-config.yaml` now has only local hooks, which run `ruff` and `ty` from
+`.venv` and the installed `uv`. The locked dependencies are upgraded, including `ty` 0.0.86 →
+1.5.0, and the `ty: ignore` comments on the extension imports use the `import-not-found` rule
+name instead of `unresolved-import`.
+
+**Design decisions**
+- *`uv.lock` is the single source of tool versions.* The alternative, keeping the upstream
+  hook repos and bumping their pins to match the lock, leaves two lists that can drift apart.
+- *`uv run --no-sync`*, because a plain `uv run` could rebuild the C++ extension during a
+  commit.
+- *The `ty` hook always checks the whole project*, like the quality gate, because a change or
+  deletion can cause errors in files that aren't part of the commit.
+- *Same approach as neworder*, so both projects work the same way.
+
+**Follow-ups**
+- The hooks need an up-to-date `.venv`: after `uv.lock` changes they use the old versions
+  until `uv sync` is run. They won't work on pre-commit.ci, which this project doesn't use.
+
+---
+
+## 2026-12-27 — Publish to PyPI with attestations
+
+**Why** — Nothing on PyPI showed that a humanleague release was built from this repository.
+PEP 740 attestations are signed statements, tied to the publishing workflow's identity,
+that let anyone check which repository, workflow and commit a file came from.
+
+**What** — The `deploy` job in `pypi-release.yml` publishes with
+`pypa/gh-action-pypi-publish@v1.14.3` instead of `uv publish`. The action generates and
+uploads an attestation for each wheel and the sdist. The job no longer installs uv. The
+wheel and sdist builds are unchanged. `pyproject.toml` also gains `[project.urls]`, as the
+PyPI page had no link to the repository or issue tracker.
+
+**Design decisions**
+- *`pypa/gh-action-pypi-publish` rather than `uv publish`.* `uv publish` uploads
+  attestations that already exist but doesn't generate them by default. The PyPA action does
+  both by default when using Trusted Publishing, which was already set up here, so no new
+  permissions or secrets are needed.
+- *Rejected: `astral-sh/attest-action` before `uv publish`.* It would keep the uv tooling,
+  but it is at v0.0.8 and its README warns of breaking changes until it is declared stable.
+- *Same action and version as neworder*, whose 2.0.0b3 release has attestations on PyPI for
+  every file. The publish step can't be tested without releasing, so a proven setup matters.
+- *Pinned to an exact version tag.* The v1.14.3 release is immutable, so the tag can't be
+  moved (same reasoning as setup-uv in #68).
+
+**Follow-ups**
+- The `deploy` job only runs on a `v*` tag, so this is first exercised by the v2.5.0
+  release. Check afterwards that PyPI shows provenance for all four files.
+
+---
+
 ## 2026-12-27 — Accept array inputs of any type and layout
 
 **Why** — Two bugs in how the Python bindings read their inputs, neither covered by a test:

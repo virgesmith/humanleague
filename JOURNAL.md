@@ -22,6 +22,43 @@ Entry template:
 
 ---
 
+## 2026-12-27 — Accept array inputs of any type and layout
+
+**Why** — Two bugs in how the Python bindings read their inputs, neither covered by a test:
+- *Regression in 2.4.5.* pybind11 converted lists, tuples and read-only arrays to the array
+  type a function needed. nanobind doesn't, so these raised `TypeError` or `std::bad_cast`.
+  That broke the README's first `integerise` example, and marginals from
+  `DataFrame.to_numpy()`, which pandas 3 returns read-only.
+- *Wrong results, since at least 2.4.4.* The bindings copied an array's raw memory without
+  checking its layout, so transposed, Fortran-ordered, sliced or reversed arrays were read in
+  the wrong order. `ipf`, `qisi` and `integerise` could return a wrong answer with no error.
+  `tabulate_counts` and `tabulate_individuals` had the same problem for a different reason:
+  `np.nditer` follows memory order by default, but the labels are in C order.
+
+**What** — Every array input in `src/module.cpp` goes through one helper, `toInputArray`, which
+calls `numpy.ascontiguousarray` and returns a read-only, C-contiguous array. The `tabulate_*`
+functions iterate in C order. Empty arrays now raise `ValueError`: most used to crash the
+interpreter with a division by zero. The type stubs accept sequences. `tests/test_inputs.py`
+checks that each function gives the same result for every kind of input.
+
+**Design decisions**
+- *Convert with numpy rather than nanobind's `nb::c_contig`/`nb::ro` annotations alone.* The
+  annotations would handle layout and read-only arrays, but not lists or tuples. numpy handles
+  all of them, and doesn't copy an array that already has the right type and layout.
+- *The array type records the guarantee.* The functions that read raw memory only take
+  `input_array<T>`, which is annotated `nb::c_contig`, so an unchecked array won't compile.
+- *The bound functions take `nb::object`*, so a bad value now gives numpy's error, usually
+  `ValueError`, rather than nanobind's `TypeError`. `None` is rejected explicitly, because numpy
+  would convert it to nan.
+- *Reject empty arrays in the binding, not the shared core*, to leave R unchanged. This also
+  covers `integerise([], 0)`, which used to return an empty array with an `rmse` of nan.
+
+**Follow-ups**
+- Non-integer marginals passed to `qis` or `qisi` are still silently truncated, as before.
+- `NDArray` in the shared core still divides by zero for an empty array.
+
+---
+
 ## 2026-10-11 — Python 3.13–3.15; update build requirements and CI actions (#68)
 
 **Why** — The policy is to support the three most recent CPython releases. With 3.15.0

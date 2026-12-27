@@ -7,7 +7,10 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-FloatArray1d = npt.NDArray[np.float64] | list[float]
+FloatArray1d = npt.NDArray[np.float64] | Sequence[float]
+# Sequences can be nested to any depth
+FloatArray = npt.NDArray[np.float64] | Sequence[Any]
+IntArray = npt.NDArray[np.int64] | Sequence[Any]
 IntArray1d = Sequence[int]
 
 __all__ = [
@@ -57,7 +60,7 @@ class SobolSequence:
 def _unittest() -> dict:
     """For developers. Runs the C++ unit tests."""
 
-def flatten(pop: npt.NDArray[np.int64]) -> list:
+def flatten(pop: IntArray) -> list:
     """Converts an n-dimensional array of counts into an n-column table with a row for each unit
 
     Args:
@@ -84,7 +87,7 @@ def integerise(frac: FloatArray1d, pop: int) -> tuple[npt.NDArray[np.int64], dic
 
 @overload
 def integerise(
-    pop: npt.NDArray[np.float64],
+    pop: FloatArray,
 ) -> tuple[npt.NDArray[np.int64], dict[str, Any]]:
     """Tries to construct an integer multidimensional array that has identical marginal sums to the fractional input array (which of course must have
     integer marginal sums). The algorithm may not always find a solution and will return an approximate array in this case.
@@ -98,9 +101,9 @@ def integerise(
     """
 
 def ipf(
-    seed: npt.NDArray[np.float64],
+    seed: FloatArray,
     indices: Iterable[IntArray1d | int],
-    marginals: Iterable[npt.NDArray[np.float64]],
+    marginals: Iterable[FloatArray],
 ) -> tuple[npt.NDArray[np.float64], dict[str, Any]]:
     """Uses iterative proportional fitting to construct an n-dimensional array from a seed population that matches the specified marginal sums.
 
@@ -118,7 +121,7 @@ def ipf(
 @overload
 def qis(
     indices: Iterable[IntArray1d | int],
-    marginals: Iterable[npt.NDArray[np.int64]],
+    marginals: Iterable[IntArray],
 ) -> tuple[npt.NDArray[np.int64], dict[str, Any]]:
     """Uses quasirandom integer sampling to construct an n-dimensional population array that matches the specified marginal sums.
 
@@ -134,7 +137,7 @@ def qis(
 @overload
 def qis(
     indices: Iterable[IntArray1d | int],
-    marginals: Iterable[npt.NDArray[np.int64]],
+    marginals: Iterable[IntArray],
     skips: int,
 ) -> tuple[npt.NDArray[np.int64], dict[str, Any]]:
     """Uses quasirandom integer sampling to construct an n-dimensional population array that matches the specified marginal sums.
@@ -152,9 +155,9 @@ def qis(
 
 @overload
 def qisi(
-    seed: npt.NDArray[np.float64],
+    seed: FloatArray,
     indices: Iterable[IntArray1d | int],
-    marginals: Iterable[npt.NDArray[np.int64]],
+    marginals: Iterable[IntArray],
 ) -> tuple[npt.NDArray[np.int64], dict[str, Any]]:
     """Uses quasirandom integer sampling to construct an n-dimensional population array that matches the specified marginal sums.
 
@@ -171,9 +174,9 @@ def qisi(
 
 @overload
 def qisi(
-    seed: npt.NDArray[np.float64],
+    seed: FloatArray,
     indices: Iterable[IntArray1d | int],
-    marginals: Iterable[npt.NDArray[np.int64]],
+    marginals: Iterable[IntArray],
     skips: int,
 ) -> tuple[npt.NDArray[np.int64], dict[str, Any]]:
     """Uses quasirandom integer sampling to construct an n-dimensional population array that matches the specified marginal sums.

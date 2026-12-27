@@ -63,13 +63,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Install prerequisites
-        uses: astral-sh/setup-uv@v10.2.0
       - name: Collect wheels and sdist
         uses: actions/download-artifact@v8
         with:
           path: dist
           pattern: dist-*
           merge-multiple: true
+      # not `uv publish`, which uploads attestations but doesn't generate them by default
       - name: Publish package to PyPI
-        run: uv publish
+        uses: pypa/gh-action-pypi-publish@v1.14.3

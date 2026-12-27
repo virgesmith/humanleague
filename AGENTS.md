@@ -201,7 +201,7 @@ When reviewing a PR or diff, check:
    Active rules: `ARG, B, C, D103, E, F, I, N, PERF, PTH, RET, RUF, SIM, UP, W` (`E501` ignored;
    `D103`/`N802` also ignored under `tests/`).
 6. **README / release notes** — if the public Python API changes, update [README.md](README.md)
-   and add an entry to [release_notes.md](release_notes.md).
+   and mention it in the release notes (see [Branch and Release Policy](#branch-and-release-policy)).
 7. **Type stubs** — if a bound function's signature changed, confirm
    [humanleague/__init__.pyi](humanleague/__init__.pyi) was regenerated/updated (see
    [doc/type-stubs.md](doc/type-stubs.md)); it's easy to forget since it isn't generated
@@ -251,7 +251,7 @@ pyproject.toml
 DESCRIPTION / NAMESPACE        # R package metadata
 README.md
 JOURNAL.md
-release_notes.md
+release_notes.md              # local draft, gitignored
 ```
 
 ## Branch and Release Policy
@@ -259,14 +259,14 @@ release_notes.md
 - **`main` is branch-protected** (PRs required; force-push and branch deletion disabled;
   the three CI summary checks are required — see [QA Rules](#qa-rules)).
 - **Python releases are triggered by a `v*` tag** (e.g. `v2.5.0`), which runs
-  [pypi-release.yml](.github/workflows/pypi-release.yml) and publishes to PyPI. That workflow
-  currently builds and publishes an **sdist only** (`uv build --sdist`) — no wheels — so
-  `pip install humanleague` always compiles from source regardless of the stable-ABI wheel this
-  project's build now supports. Fixing that is a known follow-up (see [JOURNAL.md](JOURNAL.md)).
+  [pypi-release.yml](.github/workflows/pypi-release.yml) and publishes to PyPI, with
+  attestations. It builds an sdist and one stable-ABI wheel each for Linux x86_64, Windows AMD64
+  and macOS arm64. On any other platform, `pip install humanleague` compiles from the sdist.
 - The Python version lives in `pyproject.toml` (`version = "x.y.z"`); the R package version
   lives separately in `DESCRIPTION` (`Version:`) and is **not** kept in sync with the Python
   version — check both before a release that touches shared code.
-- Document every release in [release_notes.md](release_notes.md), and record the underlying
+- Document every release in its [GitHub release](https://github.com/virgesmith/humanleague/releases).
+  `release_notes.md` is a local, gitignored draft for these. Record the underlying
   design decisions in [JOURNAL.md](JOURNAL.md) per the [Task & Design Summaries](#task--design-summaries)
   policy.
 
@@ -280,12 +280,12 @@ release_notes.md
    `src/Test*.cpp`.
 5. Add a task/design entry to [JOURNAL.md](JOURNAL.md) (see [Task & Design Summaries](#task--design-summaries)).
 6. Run the full Python gate suite locally; run `R CMD check` if R bindings might be affected.
-7. If the public Python API changed, update [README.md](README.md) and [release_notes.md](release_notes.md);
+7. If the public Python API changed, update [README.md](README.md) and the draft release notes;
    if a bound function's signature changed, regenerate/update the type stubs (see
    [doc/type-stubs.md](doc/type-stubs.md)).
 8. Commit — pre-commit hooks will auto-fix formatting, re-lock `uv.lock`, and type-check.
 9. Open a PR targeting `main`; CI (Python matrix, R-CMD-check, coverage) must pass before
    merging — GitHub enforces this via the required summary checks.
 10. To release: bump the version in `pyproject.toml`, merge to `main`, then push a `vX.Y.Z`
-    tag — PyPI publish triggers automatically (sdist only, see
-    [Branch and Release Policy](#branch-and-release-policy)).
+    tag — PyPI publish triggers automatically (see
+    [Branch and Release Policy](#branch-and-release-policy)). Then create the GitHub release.

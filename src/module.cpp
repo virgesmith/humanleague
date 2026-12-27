@@ -13,6 +13,8 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/vector.h>
 
+#include <type_traits>
+
 namespace nb = nanobind;
 
 using namespace nb::literals;
@@ -21,37 +23,42 @@ template <typename... Args> using np_array = nb::ndarray<nb::numpy, Args...>;
 
 namespace hl {
 
-template <typename T, typename... Args> T* begin(np_array<T, Args...>& a) { return a.data(); }
+// nanobind won't convert a python sequence to an ndarray, and by default accepts any memory layout. The algorithms read
+// the raw memory in C order, so input arrays must have this type, which only toInputArray should create.
+template <typename T> using input_array = np_array<const T, nb::c_contig>;
 
-template <typename T, typename... Args> T* end(np_array<T, Args...>& a) { return a.data() + a.size(); }
-
-template <typename T, typename... Args> const T* cbegin(const np_array<T, Args...>& a) { return a.data(); }
-
-template <typename T, typename... Args> const T* cend(const np_array<T, Args...>& a) { return a.data() + a.size(); }
-
-template <typename T, typename... Args> std::vector<T> toVector(const np_array<T, Args...>& a) {
-  if (a.ndim() == 0) {
-    return std::vector<T>(1, *a.data());
+// Accepts anything numpy can convert to an array, only copying if the type or layout differs
+template <typename T> input_array<T> toInputArray(const nb::handle& obj) {
+  static_assert(std::is_same_v<T, double> || std::is_same_v<T, int64_t>);
+  // numpy would convert None to nan
+  if (obj.is_none()) {
+    throw nb::type_error("expected an array or sequence, got None");
   }
+  const char* dtype = std::is_same_v<T, double> ? "float64" : "int64";
+  input_array<T> a = nb::cast<input_array<T>>(nb::module_::import_("numpy").attr("ascontiguousarray")(obj, dtype));
+  // NDArray divides by the size of each dimension
+  if (a.size() == 0) {
+    throw nb::value_error("array cannot be empty");
+  }
+  return a;
+}
+
+template <typename T> std::vector<T> toVector(const input_array<T>& a) {
   if (a.ndim() != 1) {
     throw nb::value_error(("cannot convert %%-dimensional array to vector"s % a.ndim()).c_str());
   }
-  return std::vector<T>(cbegin(a), cend(a));
+  return std::vector<T>(a.data(), a.data() + a.size());
 }
 
-template <typename T, typename... Args> NDArray<T> toNDArray(const np_array<T, Args...>& np) {
-  const size_t dim = np.ndim();
-  std::vector<int64_t> sizes(dim);
-  for (size_t i = 0; i < dim; ++i)
-    sizes[i] = np.shape(i);
-  NDArray<T> tmp(sizes);
-  std::copy(cbegin(np), cend(np), const_cast<T*>(tmp.rawData()));
+template <typename T> NDArray<T> toNDArray(const input_array<T>& np) {
+  NDArray<T> tmp(std::vector<int64_t>(np.shape_ptr(), np.shape_ptr() + np.ndim()));
+  std::copy(np.data(), np.data() + np.size(), tmp.begin());
   return tmp;
 }
 
-template <typename T, typename... Args> NDArray<T> asNDArray(const np_array<T, Args...>& np) {
-  // this is a bit iffy re: constness
-  return NDArray<T>(std::vector<int64_t>(np.shape_ptr(), np.shape_ptr() + np.ndim()), np.data());
+// The result refers to the array's memory, so must not outlive it
+template <typename T> const NDArray<T> asNDArray(const input_array<T>& np) {
+  return NDArray<T>(std::vector<int64_t>(np.shape_ptr(), np.shape_ptr() + np.ndim()), const_cast<T*>(np.data()));
 }
 
 template <typename T, typename... Args> np_array<T, Args...> fromNDArray(const NDArray<T>& a) {
@@ -88,17 +95,17 @@ template <typename T> std::vector<NDArray<T>> collect_marginals(const nb::iterab
   std::vector<NDArray<T>> marginals;
 
   for (const auto& elem : iterable) {
-    const np_array<T> ma = nb::cast<np_array<T>>(elem);
-    marginals.emplace_back(toNDArray<T>(ma));
+    marginals.emplace_back(toNDArray<T>(toInputArray<T>(elem)));
   }
   return marginals;
 }
 
-nb::list flatten(const np_array<int64_t>& a) {
+nb::list flatten(const nb::object& pop_obj) {
 
   auto warnings = nb::module_::import_("warnings");
   warnings.attr("warn")("humanleague.flatten is deprecated, consider using humanleague.tabulate_individuals instead.");
 
+  const input_array<int64_t> a = toInputArray<int64_t>(pop_obj);
   const NDArray<int64_t> array = asNDArray<int64_t>(a);
 
   size_t pop = 0;
@@ -118,13 +125,13 @@ nb::list flatten(const np_array<int64_t>& a) {
   return outer;
 }
 
-nb::tuple integerise1d(np_array<double, nb::ro> frac_a, int pop) {
+nb::tuple integerise1d(const nb::object& frac, int pop) {
   if (pop < 0) {
     throw nb::value_error("population cannot be negative");
   }
 
   // convert np_array to vector and normalise it to get probabilities
-  std::vector<double> prob = toVector(frac_a);
+  std::vector<double> prob = toVector<double>(toInputArray<double>(frac));
 
   // ensure all values are finite (negative values are permitted)
   for (auto x : prob) {
@@ -171,7 +178,8 @@ private:
   Sobol m_sobol;
 };
 
-nb::tuple integerise(const np_array<double>& npseed) {
+nb::tuple integerise(const nb::object& seed_obj) {
+  const input_array<double> npseed = toInputArray<double>(seed_obj);
   const NDArray<double> seed = asNDArray<double>(npseed); // shallow copy
   Integeriser integeriser(seed);
   nb::dict stats;
@@ -180,7 +188,8 @@ nb::tuple integerise(const np_array<double>& npseed) {
   return nb::make_tuple(fromNDArray<int64_t>(integeriser.result()), stats);
 }
 
-nb::tuple ipf(const np_array<double>& seed, const nb::iterable& index_iter, const nb::iterable& marginal_iter) {
+nb::tuple ipf(const nb::object& seed_obj, const nb::iterable& index_iter, const nb::iterable& marginal_iter) {
+  const input_array<double> seed = toInputArray<double>(seed_obj);
   std::vector<std::vector<int64_t>> indices = collect_indices(index_iter);
   std::vector<NDArray<double>> marginals = collect_marginals<double>(marginal_iter);
   if (indices.size() != marginals.size())
@@ -217,8 +226,9 @@ nb::tuple qis(const nb::iterable& index_iter, const nb::iterable& marginal_iter,
   return nb::make_tuple(fromNDArray<int64_t>(result), stats);
 }
 
-nb::tuple qisi(const np_array<double> seed, const nb::iterable& index_iter, const nb::iterable& marginal_iter,
+nb::tuple qisi(const nb::object& seed_obj, const nb::iterable& index_iter, const nb::iterable& marginal_iter,
                int64_t skips) {
+  const input_array<double> seed = toInputArray<double>(seed_obj);
   std::vector<std::vector<int64_t>> indices = collect_indices(index_iter);
   std::vector<NDArray<int64_t>> marginals = collect_marginals<int64_t>(marginal_iter);
   if (indices.size() != marginals.size())
@@ -269,7 +279,7 @@ NB_MODULE(humanleague_ext, m) {
       .def("qisi", hl::qisi, qisi_docstr, "seed"_a, "indices"_a, "marginals"_a, "skips"_a)
       .def(
           "qisi",
-          [](const np_array<double>& seed, const nb::iterable& indices, const nb::iterable& marginals) {
+          [](const nb::object& seed, const nb::iterable& indices, const nb::iterable& marginals) {
             return hl::qisi(seed, indices, marginals, 0);
           },
           qisi2_docstr, "seed"_a, "indices"_a, "marginals"_a)

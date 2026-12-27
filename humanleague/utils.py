@@ -21,7 +21,7 @@ def tabulate_counts(population: npt.NDArray, names: list[str] | tuple[str, ...] 
 
     """
     index = pd.MultiIndex.from_tuples(list(np.ndindex(population.shape)), names=names)  # type: ignore[arg-type]
-    return pd.Series(index=index, data=list(np.nditer(population)), dtype=int, name="count")
+    return pd.Series(index=index, data=list(np.nditer(population, order="C")), dtype=int, name="count")
 
 
 def tabulate_individuals(population: npt.NDArray, names: list[str] | tuple[str, ...] | None = None) -> pd.DataFrame:
@@ -63,7 +63,7 @@ def tabulate_individuals(population: npt.NDArray, names: list[str] | tuple[str, 
     """
     exploded = chain.from_iterable(
         (idx,) * int(count)  # ty: ignore[invalid-argument-type]
-        for idx, count in zip(np.ndindex(population.shape), np.nditer(population), strict=True)
+        for idx, count in zip(np.ndindex(population.shape), np.nditer(population, order="C"), strict=True)
     )
 
     return pd.DataFrame(data=exploded, columns=names)

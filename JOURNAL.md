@@ -57,7 +57,8 @@ that let anyone check which repository, workflow and commit a file came from.
 **What** — The `deploy` job in `pypi-release.yml` publishes with
 `pypa/gh-action-pypi-publish@v1.14.3` instead of `uv publish`. The action generates and
 uploads an attestation for each wheel and the sdist. The job no longer installs uv. The
-wheel and sdist builds are unchanged.
+wheel and sdist builds are unchanged. `pyproject.toml` also gains `[project.urls]`, as the
+PyPI page had no link to the repository or issue tracker.
 
 **Design decisions**
 - *`pypa/gh-action-pypi-publish` rather than `uv publish`.* `uv publish` uploads

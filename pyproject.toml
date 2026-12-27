@@ -20,6 +20,11 @@ dependencies = [
     "pandas>=3.0.3",
 ]
 
+[project.urls]
+Repository = "https://github.com/virgesmith/humanleague"
+Issues = "https://github.com/virgesmith/humanleague/issues"
+"Release Notes" = "https://github.com/virgesmith/humanleague/releases"
+
 [build-system]
 requires = ["scikit-build-core >=1.1", "nanobind >=3.1"]
 build-backend = "scikit_build_core.build"
